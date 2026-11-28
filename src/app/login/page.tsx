@@ -37,6 +37,7 @@ export default function LoginPage() {
     const [otpStep, setOtpStep] = useState<OtpStep>("request");
     const [otp, setOtp] = useState("");
     const [cooldown, setCooldown] = useState(0);
+    const [devOtp, setDevOtp] = useState<string | null>(null);
 
     // UX states
     const [loading, setLoading] = useState(false);
@@ -113,6 +114,9 @@ export default function LoginPage() {
                 setOtpStep("verify");
                 setCooldown(res.cooldownSeconds || 60);
                 setInfoMessage(res.message || "A 6-digit code has been sent to your email.");
+                if (res.devOtp) {
+                    setDevOtp(res.devOtp);
+                }
             } else {
                 setError(res.error || "Failed to send verification code.");
                 if (res.cooldownSeconds) {
@@ -167,6 +171,7 @@ export default function LoginPage() {
     const handleEditEmail = () => {
         setOtpStep("request");
         setOtp("");
+        setDevOtp(null);
         setError(null);
         setInfoMessage(null);
     };
@@ -416,6 +421,39 @@ export default function LoginPage() {
                                             Change
                                         </button>
                                     </div>
+
+                                    {/* Development Mode Notice if no SMTP credentials configured */}
+                                    {devOtp && (
+                                        <div className="p-3.5 bg-amber-50/90 border border-amber-200 rounded-xl space-y-2 animate-in fade-in duration-200">
+                                            <div className="flex items-center justify-between">
+                                                <span className="font-bold text-[10px] uppercase tracking-wider text-amber-800 flex items-center gap-1.5">
+                                                    <span>⚡ Local Dev Mode (No SMTP)</span>
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setOtp(devOtp)}
+                                                    className="text-[11px] font-bold text-blue-700 hover:underline"
+                                                >
+                                                    Auto-fill
+                                                </button>
+                                            </div>
+                                            <p className="text-[11px] text-amber-800 leading-normal">
+                                                Real SMTP is not configured in <code>.env.local</code>. Your test code is:
+                                            </p>
+                                            <div className="flex items-center justify-between bg-white/90 px-3 py-1.5 rounded-lg border border-amber-200">
+                                                <span className="text-base font-black tracking-widest text-blue-700 font-mono">
+                                                    {devOtp}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setOtp(devOtp)}
+                                                    className="px-2 py-0.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded text-xs font-bold transition-colors"
+                                                >
+                                                    Click to Fill
+                                                </button>
+                                            </div>
+                                        </div>
+                                    )}
 
                                     <div>
                                         <label

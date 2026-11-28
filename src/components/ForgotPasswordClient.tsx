@@ -10,6 +10,7 @@ export default function ForgotPasswordClient() {
     const [loading, setLoading] = useState(false);
     const [success, setSuccess] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [devResetUrl, setDevResetUrl] = useState<string | null>(null);
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
@@ -26,6 +27,9 @@ export default function ForgotPasswordClient() {
             const res = await requestPasswordReset(trimmedEmail);
             if (res.success) {
                 setSuccess(true);
+                if (res.devResetUrl) {
+                    setDevResetUrl(res.devResetUrl);
+                }
             } else {
                 setError(res.error || "Failed to process password reset. Please try again.");
             }
@@ -56,6 +60,23 @@ export default function ForgotPasswordClient() {
                             <strong>Note:</strong> The link will remain active for <strong>60 minutes</strong>. Be sure to check your spam or junk folder if it doesn't appear in your inbox shortly.
                         </p>
                     </div>
+
+                    {devResetUrl && (
+                        <div className="p-3.5 bg-blue-50/90 border border-blue-200 rounded-xl space-y-2 text-left">
+                            <span className="font-bold text-[10px] uppercase tracking-wider text-blue-800 block">
+                                ⚡ Local Dev Mode (No SMTP configured)
+                            </span>
+                            <p className="text-[11px] text-blue-700 leading-normal">
+                                Click below to directly open your local password reset link:
+                            </p>
+                            <a
+                                href={devResetUrl}
+                                className="inline-flex items-center justify-center gap-1.5 w-full py-2.5 px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition-all shadow-sm"
+                            >
+                                Open Password Reset Page
+                            </a>
+                        </div>
+                    )}
 
                     <div className="pt-2">
                         <Link 

@@ -19,6 +19,8 @@ export interface AuthActionResponse {
     message?: string;
     error?: string;
     cooldownSeconds?: number;
+    devOtp?: string;
+    devResetUrl?: string;
 }
 
 /**
@@ -89,7 +91,7 @@ export async function sendLoginOtp(emailInput: string): Promise<AuthActionRespon
         });
 
         // Dispatch Email
-        await emailService.sendOtpEmail({
+        const mailResult = await emailService.sendOtpEmail({
             to: email,
             otp,
             name: user.name,
@@ -108,6 +110,7 @@ export async function sendLoginOtp(emailInput: string): Promise<AuthActionRespon
             success: true,
             message: 'A 6-digit verification code has been sent to your email.',
             cooldownSeconds: 60,
+            devOtp: mailResult.simulated ? otp : undefined,
         };
     } catch (error: any) {
         console.error('[sendLoginOtp] Error:', error);
@@ -167,7 +170,7 @@ export async function requestPasswordReset(emailInput: string): Promise<AuthActi
         const baseUrl = process.env.AUTH_URL || process.env.NEXTAUTH_URL || 'http://localhost:3000';
         const resetUrl = `${baseUrl}/reset-password?token=${rawToken}&email=${encodeURIComponent(email)}`;
 
-        await emailService.sendPasswordResetEmail({
+        const mailResult = await emailService.sendPasswordResetEmail({
             to: email,
             resetUrl,
             name: user.name,
@@ -185,6 +188,7 @@ export async function requestPasswordReset(emailInput: string): Promise<AuthActi
         return {
             success: true,
             message: 'If an account exists for this email, a password reset link has been dispatched.',
+            devResetUrl: mailResult.simulated ? resetUrl : undefined,
         };
     } catch (error: any) {
         console.error('[requestPasswordReset] Error:', error);
