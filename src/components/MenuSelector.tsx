@@ -17,6 +17,7 @@ export default function MenuSelector(props: MenuSelectorProps) {
     const [searchTerm, setSearchTerm] = useState("");
     const [mounted, setMounted] = useState(false);
     const wrapperRef = useRef<HTMLDivElement>(null);
+    const prevTriggerRef = useRef<number | undefined>(props.forceOpenTrigger);
 
     useEffect(() => {
         setMounted(true);
@@ -29,10 +30,11 @@ export default function MenuSelector(props: MenuSelectorProps) {
     );
 
     useEffect(() => {
-        if (props.forceOpenTrigger) {
+        if (props.forceOpenTrigger && props.forceOpenTrigger !== prevTriggerRef.current) {
             setIsOpen(true);
             setSearchTerm(""); // Reset search when auto-opened
         }
+        prevTriggerRef.current = props.forceOpenTrigger;
     }, [props.forceOpenTrigger]);
 
     useEffect(() => {

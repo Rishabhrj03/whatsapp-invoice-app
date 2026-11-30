@@ -47,9 +47,23 @@ export default function CreateInvoiceForm({
     const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
     const [pdfUrl, setPdfUrl] = useState("");
     const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
-    const [items, setItems] = useState<{ categoryId: string; menuEntryId: string; name: string; price: number; quantity: number; description?: string; _menuOpenTrigger?: number }[]>(() => {
+    
+    // Stable line item generator ensuring unique React keys and preventing state collision
+    const createLineItem = (data?: Partial<{ id: string; categoryId: string; menuEntryId: string; name: string; price: number; quantity: number; description?: string; _menuOpenTrigger?: number }>) => ({
+        id: data?.id || `item_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+        categoryId: data?.categoryId || "",
+        menuEntryId: data?.menuEntryId || "",
+        name: data?.name || "",
+        price: data?.price || 0,
+        quantity: data?.quantity || 1,
+        description: data?.description || "",
+        _menuOpenTrigger: data?._menuOpenTrigger || 0,
+    });
+
+    const [items, setItems] = useState<{ id: string; categoryId: string; menuEntryId: string; name: string; price: number; quantity: number; description?: string; _menuOpenTrigger?: number }[]>(() => {
         if (initialHeldInvoice?.items?.length) {
-            return initialHeldInvoice.items.map((it: any) => ({
+            return initialHeldInvoice.items.map((it: any) => createLineItem({
+                id: it._id ? it._id.toString() : undefined,
                 categoryId: it.categoryId || "",
                 menuEntryId: it.menuEntryId || "",
                 name: it.name || "",
@@ -61,7 +75,7 @@ export default function CreateInvoiceForm({
         }
         return [];
     });
-    const [descriptionModalIndex, setDescriptionModalIndex] = useState<number | null>(null);
+    const [descriptionModalItemId, setDescriptionModalItemId] = useState<string | null>(null);
     const [descriptionText, setDescriptionText] = useState("");
     const [comment, setComment] = useState<string>(() => initialHeldInvoice?.comment || "");
     const [loading, setLoading] = useState(false);
@@ -107,33 +121,43 @@ export default function CreateInvoiceForm({
     const [logoBase64, setLogoBase64] = useState<string>("");
     const [copiedText, setCopiedText] = useState(false);
 
-    const openDescriptionModal = (index: number) => {
-        setDescriptionModalIndex(index);
-        setDescriptionText(items[index]?.description || "");
+    const activeDescriptionItem = items.find((it) => it.id === descriptionModalItemId);
+
+    const openDescriptionModal = (itemId: string) => {
+        const target = items.find((it) => it.id === itemId);
+        setDescriptionModalItemId(itemId);
+        setDescriptionText(target?.description || "");
     };
 
     const handleSaveDescription = () => {
-        if (descriptionModalIndex !== null && items[descriptionModalIndex]) {
-            const newItems = [...items];
+        if (descriptionModalItemId) {
             const trimmed = descriptionText.trim();
-            if (trimmed) {
-                newItems[descriptionModalIndex] = {
-                    ...newItems[descriptionModalIndex],
-                    description: trimmed,
-                };
-            } else {
-                delete newItems[descriptionModalIndex].description;
-            }
-            setItems(newItems);
+            setItems((prev) =>
+                prev.map((it) => {
+                    if (it.id !== descriptionModalItemId) return it;
+                    const updated = { ...it };
+                    if (trimmed) {
+                        updated.description = trimmed;
+                    } else {
+                        delete updated.description;
+                    }
+                    return updated;
+                })
+            );
         }
-        setDescriptionModalIndex(null);
+        setDescriptionModalItemId(null);
         setDescriptionText("");
     };
 
-    const handleRemoveDescription = (index: number) => {
-        const newItems = [...items];
-        delete newItems[index].description;
-        setItems(newItems);
+    const handleRemoveDescription = (itemId: string) => {
+        setItems((prev) =>
+            prev.map((it) => {
+                if (it.id !== itemId) return it;
+                const updated = { ...it };
+                delete updated.description;
+                return updated;
+            })
+        );
     };
 
     // Check share compatibility on mount
@@ -300,30 +324,41 @@ export default function CreateInvoiceForm({
 
     const selectedCustomer = customers.find((c) => c._id === customerId);
 
-    const handleAddItem = () => {
-        setItems([...items, { categoryId: "", menuEntryId: "", name: "", price: 0, quantity: 1, _menuOpenTrigger: 0 }]);
-    };
-
-    const handleRemoveItem = (index: number) => {
-        setItems(items.filter((_, i) => i !== index));
-    };
-
-    const handleItemChange = (index: number, field: string, value: any) => {
-        const newItems = [...items];
-        if (field === "menuEntryId") {
-            const selectedMenu = menuItems.find((m) => m._id === value);
-            if (selectedMenu) {
-                newItems[index] = {
-                    ...newItems[index],
-                    menuEntryId: value,
-                    name: selectedMenu.name,
-                    price: selectedMenu.price,
-                };
-            }
-        } else {
-            newItems[index] = { ...newItems[index], [field]: value };
+    const handleAddItem = (e?: React.MouseEvent) => {
+        if (e) {
+            e.stopPropagation();
+            e.preventDefault();
         }
-        setItems(newItems);
+        setItems((prev) => [...prev, createLineItem()]);
+    };
+
+    const handleRemoveItem = (idToRemove: string, e?: React.MouseEvent) => {
+        if (e) {
+            e.stopPropagation();
+            e.preventDefault();
+        }
+        setItems((prev) => prev.filter((it) => it.id !== idToRemove));
+    };
+
+    const handleItemChange = (id: string, field: string, value: any) => {
+        setItems((prev) =>
+            prev.map((it) => {
+                if (it.id !== id) return it;
+                if (field === "menuEntryId") {
+                    const selectedMenu = menuItems.find((m) => m._id === value);
+                    if (selectedMenu) {
+                        return {
+                            ...it,
+                            menuEntryId: value,
+                            name: selectedMenu.name,
+                            price: selectedMenu.price,
+                            _menuOpenTrigger: 0,
+                        };
+                    }
+                }
+                return { ...it, [field]: value };
+            })
+        );
     };
 
     const getInvoiceFile = async (data: any): Promise<File> => {
@@ -816,11 +851,11 @@ export default function CreateInvoiceForm({
             />
 
             {/* Line Item Customization & Description Modal */}
-            {descriptionModalIndex !== null && items[descriptionModalIndex] && (
+            {descriptionModalItemId !== null && activeDescriptionItem && (
                 <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
                     <div 
                         className="absolute inset-0 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
-                        onClick={() => setDescriptionModalIndex(null)}
+                        onClick={() => setDescriptionModalItemId(null)}
                     />
                     <div className="relative bg-white rounded-3xl shadow-2xl border border-gray-100 max-w-lg w-full p-6 sm:p-7 space-y-5 animate-in zoom-in-95 duration-200 z-10">
                         <div className="flex items-start justify-between pb-3 border-b border-gray-100">
@@ -831,13 +866,13 @@ export default function CreateInvoiceForm({
                                 <div>
                                     <h3 className="text-lg font-black text-gray-900 tracking-tight">Item Description</h3>
                                     <p className="text-xs text-gray-500 font-medium">
-                                        {items[descriptionModalIndex].name || "Selected Item"}
+                                        {activeDescriptionItem.name || "Selected Item"}
                                     </p>
                                 </div>
                             </div>
                             <button
                                 type="button"
-                                onClick={() => setDescriptionModalIndex(null)}
+                                onClick={() => setDescriptionModalItemId(null)}
                                 className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors"
                             >
                                 <X size={18} />
@@ -895,7 +930,7 @@ export default function CreateInvoiceForm({
                         <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-100">
                             <button
                                 type="button"
-                                onClick={() => setDescriptionModalIndex(null)}
+                                onClick={() => setDescriptionModalItemId(null)}
                                 className="px-5 py-2.5 border border-gray-200 hover:bg-gray-50 text-gray-600 rounded-xl text-xs font-bold transition-all"
                             >
                                 Cancel
@@ -1149,7 +1184,7 @@ export default function CreateInvoiceForm({
 
                     <div className="p-6">
                         {items.length === 0 ? (
-                            <div className="text-center py-16 border-2 border-dashed border-gray-100 rounded-3xl bg-gray-50/50 space-y-3 cursor-pointer hover:bg-gray-50 transition-colors" onClick={handleAddItem}>
+                            <div className="text-center py-16 border-2 border-dashed border-gray-100 rounded-3xl bg-gray-50/50 space-y-3 cursor-pointer hover:bg-gray-50 transition-colors" onClick={(e) => handleAddItem(e)}>
                                 <div className="w-16 h-16 bg-white rounded-2xl shadow-sm border border-gray-100 flex items-center justify-center mx-auto">
                                     <Plus className="text-gray-300" size={32} />
                                 </div>
@@ -1162,7 +1197,7 @@ export default function CreateInvoiceForm({
                             <div className="space-y-4">
                                 {items.map((item, index) => (
                                     <div
-                                        key={index}
+                                        key={item.id}
                                         className="group relative flex flex-col p-4 sm:p-6 border border-gray-100 rounded-2xl bg-white hover:border-blue-200 hover:shadow-md hover:shadow-blue-50/50 transition-all animate-in fade-in slide-in-from-left-4 duration-300"
                                         style={{ zIndex: items.length - index }}
                                     >
@@ -1183,9 +1218,19 @@ export default function CreateInvoiceForm({
                                                         categories={categories}
                                                         selectedId={item.categoryId || ""}
                                                         onSelect={(name) => {
-                                                            const newItems = [...items];
-                                                            newItems[index] = { ...newItems[index], categoryId: name, menuEntryId: "", name: "", price: 0, _menuOpenTrigger: Date.now() };
-                                                            setItems(newItems);
+                                                            setItems((prev) =>
+                                                                prev.map((it) => {
+                                                                    if (it.id !== item.id) return it;
+                                                                    return {
+                                                                        ...it,
+                                                                        categoryId: name,
+                                                                        menuEntryId: "",
+                                                                        name: "",
+                                                                        price: 0,
+                                                                        _menuOpenTrigger: Date.now(),
+                                                                    };
+                                                                })
+                                                            );
                                                         }}
                                                     />
                                                 </div>
@@ -1196,7 +1241,7 @@ export default function CreateInvoiceForm({
                                                     <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">Select Menu Item</label>
                                                     <button
                                                         type="button"
-                                                        onClick={() => openDescriptionModal(index)}
+                                                        onClick={() => openDescriptionModal(item.id)}
                                                         className="text-[10px] font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1 bg-blue-50 hover:bg-blue-100 px-2 py-0.5 rounded-md transition-colors"
                                                         title="Add or edit item description / customization notes"
                                                     >
@@ -1207,17 +1252,21 @@ export default function CreateInvoiceForm({
                                                     menuItems={item.categoryId ? menuItems.filter(m => m.category?.toLowerCase().trim() === item.categoryId.toLowerCase().trim()) : menuItems}
                                                     selectedId={item.menuEntryId}
                                                     onSelect={(id: string, name: string, price: number) => {
-                                                        const newItems = [...items];
                                                         const isSpecialOrOpenItem = name.toLowerCase().includes("open item") || name.toLowerCase().includes("custom");
-                                                        newItems[index] = {
-                                                            ...newItems[index],
-                                                            menuEntryId: id,
-                                                            name: name,
-                                                            price: price,
-                                                        };
-                                                        setItems(newItems);
-                                                        if (isSpecialOrOpenItem && !newItems[index].description) {
-                                                            openDescriptionModal(index);
+                                                        setItems((prev) =>
+                                                            prev.map((it) => {
+                                                                if (it.id !== item.id) return it;
+                                                                return {
+                                                                    ...it,
+                                                                    menuEntryId: id,
+                                                                    name: name,
+                                                                    price: price,
+                                                                    _menuOpenTrigger: 0,
+                                                                };
+                                                            })
+                                                        );
+                                                        if (isSpecialOrOpenItem && !item.description) {
+                                                            openDescriptionModal(item.id);
                                                         }
                                                     }}
                                                     forceOpenTrigger={item._menuOpenTrigger}
@@ -1235,7 +1284,7 @@ export default function CreateInvoiceForm({
                                                             value={item.price === 0 ? "" : item.price}
                                                             onChange={(e) => {
                                                                 const val = e.target.value;
-                                                                handleItemChange(index, "price", val === "" ? 0 : parseFloat(val));
+                                                                handleItemChange(item.id, "price", val === "" ? 0 : parseFloat(val));
                                                             }}
                                                             onFocus={(e) => e.target.select()}
                                                             className="block w-full pl-6 sm:pl-8 pr-2 sm:pr-4 h-[46px] border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 text-sm font-black text-gray-900 bg-white outline-none transition-shadow"
@@ -1248,7 +1297,7 @@ export default function CreateInvoiceForm({
                                                     <div className="flex items-center bg-white border border-gray-200 rounded-xl overflow-hidden focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-transparent transition-all shadow-sm">
                                                         <button
                                                             type="button"
-                                                            onClick={() => handleItemChange(index, "quantity", Math.max(1, item.quantity - 1))}
+                                                            onClick={() => handleItemChange(item.id, "quantity", Math.max(1, item.quantity - 1))}
                                                             className="w-8 sm:w-10 h-[46px] flex justify-center items-center bg-gray-50 text-gray-500 hover:bg-gray-100 hover:text-gray-900 transition-colors border-r border-gray-200 shrink-0"
                                                         >
                                                             <Minus size={14} strokeWidth={3} />
@@ -1259,10 +1308,10 @@ export default function CreateInvoiceForm({
                                                             value={item.quantity === 0 ? "" : item.quantity}
                                                             onChange={(e) => {
                                                                 const val = parseInt(e.target.value);
-                                                                handleItemChange(index, "quantity", isNaN(val) ? 0 : val);
+                                                                handleItemChange(item.id, "quantity", isNaN(val) ? 0 : val);
                                                             }}
                                                             onBlur={(e) => {
-                                                                if (!e.target.value || parseInt(e.target.value) < 1) handleItemChange(index, "quantity", 1);
+                                                                if (!e.target.value || parseInt(e.target.value) < 1) handleItemChange(item.id, "quantity", 1);
                                                             }}
                                                             onFocus={(e) => e.target.select()}
                                                             required
@@ -1270,7 +1319,7 @@ export default function CreateInvoiceForm({
                                                         />
                                                         <button
                                                             type="button"
-                                                            onClick={() => handleItemChange(index, "quantity", item.quantity + 1)}
+                                                            onClick={() => handleItemChange(item.id, "quantity", item.quantity + 1)}
                                                             className="w-8 sm:w-10 h-[46px] flex justify-center items-center bg-gray-50 text-gray-500 hover:bg-gray-100 hover:text-gray-900 transition-colors border-l border-gray-200 shrink-0"
                                                         >
                                                             <Plus size={14} strokeWidth={3} />
@@ -1281,8 +1330,8 @@ export default function CreateInvoiceForm({
                                                 {/* Mobile Delete Button Inline */}
                                                 <button
                                                     type="button"
-                                                    onClick={() => handleRemoveItem(index)}
-                                                    className="md:hidden shrink-0 h-[46px] w-[46px] flex justify-center items-center text-red-400 hover:text-red-600 bg-red-50/50 hover:bg-red-100 rounded-xl transition-all border border-red-100 focus:ring-2 focus:ring-red-500"
+                                                    onClick={(e) => handleRemoveItem(item.id, e)}
+                                                    className="md:hidden shrink-0 h-[46px] w-[46px] flex justify-center items-center text-red-400 hover:text-red-600 bg-red-50/50 hover:bg-red-100 rounded-xl transition-all border border-red-100 focus:ring-2 focus:ring-red-500 cursor-pointer"
                                                     title="Remove Item"
                                                 >
                                                     <Trash2 size={18} strokeWidth={2.5} />
@@ -1302,8 +1351,8 @@ export default function CreateInvoiceForm({
                                                 <div className="text-[10px] px-1 opacity-0">&nbsp;</div>
                                                 <button
                                                     type="button"
-                                                    onClick={() => handleRemoveItem(index)}
-                                                    className="h-[46px] w-[46px] flex justify-center items-center text-red-300 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all shrink-0"
+                                                    onClick={(e) => handleRemoveItem(item.id, e)}
+                                                    className="h-[46px] w-[46px] flex justify-center items-center text-red-300 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all shrink-0 cursor-pointer"
                                                     title="Remove Item"
                                                 >
                                                     <Trash2 size={20} strokeWidth={2.5} />
@@ -1324,14 +1373,14 @@ export default function CreateInvoiceForm({
                                                 <div className="flex items-center gap-2 shrink-0 ml-3">
                                                     <button
                                                         type="button"
-                                                        onClick={() => openDescriptionModal(index)}
+                                                        onClick={() => openDescriptionModal(item.id)}
                                                         className="text-xs font-bold text-blue-600 hover:text-blue-800 underline flex items-center gap-1"
                                                     >
                                                         <Edit3 size={12} /> Edit
                                                     </button>
                                                     <button
                                                         type="button"
-                                                        onClick={() => handleRemoveDescription(index)}
+                                                        onClick={() => handleRemoveDescription(item.id)}
                                                         className="text-xs font-bold text-gray-400 hover:text-red-500 p-1"
                                                         title="Remove description"
                                                     >
@@ -1343,7 +1392,7 @@ export default function CreateInvoiceForm({
                                             <div className="mt-2 pt-1 flex justify-start">
                                                 <button
                                                     type="button"
-                                                    onClick={() => openDescriptionModal(index)}
+                                                    onClick={() => openDescriptionModal(item.id)}
                                                     className="text-[11px] font-bold text-slate-400 hover:text-blue-600 flex items-center gap-1 px-1 transition-colors"
                                                 >
                                                     <Plus size={12} /> Add item note / custom cake description
@@ -1357,7 +1406,7 @@ export default function CreateInvoiceForm({
                                 <div className="pt-2">
                                     <button
                                         type="button"
-                                        onClick={handleAddItem}
+                                        onClick={(e) => handleAddItem(e)}
                                         className="w-full py-3.5 px-4 bg-blue-50/70 hover:bg-blue-100/90 active:bg-blue-200/80 border-2 border-dashed border-blue-200 hover:border-blue-400 text-blue-700 rounded-2xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-xs group"
                                     >
                                         <div className="w-6 h-6 rounded-lg bg-blue-600 text-white flex items-center justify-center group-hover:scale-110 transition-transform shadow-xs">
