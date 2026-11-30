@@ -14,6 +14,7 @@
     "lint": "eslint \"src/**/*.{ts,tsx}\"",
     "test": "npx tsx scripts/test-comprehensive.mjs",
     "test:auth": "npx tsx scripts/test-auth-suite.mjs",
+    "test:menu-filters": "npx tsx scripts/test-menu-filters.mjs",
     "test:e2e": "npx tsx test-e2e.mjs",
     "test:security": "npx tsx scripts/test-security.mjs",
     "test:activity": "npx tsx scripts/test-activity-log.mjs",

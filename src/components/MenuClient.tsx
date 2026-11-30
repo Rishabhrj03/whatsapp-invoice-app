@@ -3,7 +3,28 @@
 import { useState, useRef, useEffect } from "react";
 import { createMenuEntry, deleteMenuEntry, importMenuItemsFromCSV, deleteMultipleMenuEntries, updateMenuEntry, toggleMenuItemAvailability, bulkUpdateMenuItemAvailability } from "@/app/actions/menu";
 import { deleteCategory, updateCategory } from "@/app/actions/category";
-import { Trash2, PlusCircle, Tag, IndianRupee, FileText, LayoutGrid, CheckCircle2, ArrowLeft, Upload, FileUp, Loader2, Pencil, CopyPlus, Eye, EyeOff } from "lucide-react";
+import { 
+    Trash2, 
+    PlusCircle, 
+    Tag, 
+    IndianRupee, 
+    FileText, 
+    LayoutGrid, 
+    CheckCircle2, 
+    ArrowLeft, 
+    Upload, 
+    FileUp, 
+    Loader2, 
+    Pencil, 
+    CopyPlus, 
+    Eye, 
+    EyeOff,
+    Search,
+    X,
+    RotateCcw,
+    ChevronDown,
+    Filter
+} from "lucide-react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import ConfirmModal from "./ConfirmModal";
 import CSVMappingModal from "./CSVMappingModal";
@@ -13,17 +34,37 @@ import Pagination from "./Pagination";
 interface MenuClientProps {
     initialMenuItems: any[];
     initialCategories?: any[];
+    allCategories?: any[];
+    categoryCounts?: Record<string, number>;
     initialTab: "items" | "categories";
+    initialSearch?: string;
+    initialCategory?: string;
     initialAvailability?: string;
     currentPage: number;
     totalItemPages: number;
     totalCategoryPages: number;
+    totalItemsCount?: number;
 }
 
-export default function MenuClient({ initialMenuItems, initialCategories = [], initialTab, initialAvailability = "all", currentPage, totalItemPages, totalCategoryPages }: MenuClientProps) {
+export default function MenuClient({ 
+    initialMenuItems, 
+    initialCategories = [], 
+    allCategories = [],
+    categoryCounts = {},
+    initialTab, 
+    initialSearch = "",
+    initialCategory = "all",
+    initialAvailability = "all", 
+    currentPage, 
+    totalItemPages, 
+    totalCategoryPages,
+    totalItemsCount
+}: MenuClientProps) {
     const [menuItems, setMenuItems] = useState(initialMenuItems);
     const [categories, setCategories] = useState(initialCategories);
     const [activeTab, setActiveTab] = useState<"items" | "categories">(initialTab);
+    const [searchQuery, setSearchQuery] = useState(initialSearch || "");
+    const [selectedCategory, setSelectedCategory] = useState(initialCategory || "all");
     const [availabilityFilter, setAvailabilityFilter] = useState<string>(initialAvailability || "all");
     const [view, setView] = useState<"list" | "add" | "edit">("list");
     const [loading, setLoading] = useState(false);
@@ -42,6 +83,7 @@ export default function MenuClient({ initialMenuItems, initialCategories = [], i
     const pathname = usePathname();
     const searchParams = useSearchParams();
     const formRef = useRef<HTMLFormElement>(null);
+    const isFirstSearchRender = useRef(true);
 
     // Synchronize client state when page or tab props change from server router navigation
     useEffect(() => {
@@ -58,8 +100,83 @@ export default function MenuClient({ initialMenuItems, initialCategories = [], i
     }, [initialTab]);
 
     useEffect(() => {
+        setSearchQuery(initialSearch || "");
+    }, [initialSearch]);
+
+    useEffect(() => {
+        setSelectedCategory(initialCategory || "all");
+    }, [initialCategory]);
+
+    useEffect(() => {
         setAvailabilityFilter(initialAvailability || "all");
     }, [initialAvailability]);
+
+    // Apply combined filters to URL
+    const applyFilters = (newSearch?: string, newCat?: string, newAvail?: string) => {
+        const searchVal = newSearch !== undefined ? newSearch : searchQuery;
+        const catVal = newCat !== undefined ? newCat : selectedCategory;
+        const availVal = newAvail !== undefined ? newAvail : availabilityFilter;
+
+        const params = new URLSearchParams(searchParams.toString());
+        params.set("tab", "items");
+        params.set("page", "1");
+
+        if (searchVal.trim()) {
+            params.set("search", searchVal.trim());
+        } else {
+            params.delete("search");
+        }
+
+        if (catVal && catVal !== "all") {
+            params.set("category", catVal);
+        } else {
+            params.delete("category");
+        }
+
+        if (availVal && availVal !== "all") {
+            params.set("availability", availVal);
+        } else {
+            params.delete("availability");
+        }
+
+        router.push(`${pathname}?${params.toString()}`);
+    };
+
+    // Debounced search when user types in product name input
+    useEffect(() => {
+        if (isFirstSearchRender.current) {
+            isFirstSearchRender.current = false;
+            return;
+        }
+
+        const timer = setTimeout(() => {
+            if (searchQuery.trim() !== (initialSearch || "").trim()) {
+                applyFilters(searchQuery, selectedCategory, availabilityFilter);
+            }
+        }, 350);
+
+        return () => clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [searchQuery]);
+
+    const handleClearFilters = () => {
+        setSearchQuery("");
+        setSelectedCategory("all");
+        setAvailabilityFilter("all");
+        const params = new URLSearchParams(searchParams.toString());
+        params.set("tab", "items");
+        params.set("page", "1");
+        params.delete("search");
+        params.delete("category");
+        params.delete("availability");
+        router.push(`${pathname}?${params.toString()}`);
+    };
+
+    const hasActiveFilters = Boolean(
+        searchQuery.trim() ||
+        (selectedCategory && selectedCategory !== "all") ||
+        (availabilityFilter && availabilityFilter !== "all")
+    );
 
     const handleTabChange = (newTab: "items" | "categories") => {
         setActiveTab(newTab);
@@ -79,15 +196,12 @@ export default function MenuClient({ initialMenuItems, initialCategories = [], i
 
     const handleAvailabilityFilter = (status: string) => {
         setAvailabilityFilter(status);
-        const params = new URLSearchParams(searchParams.toString());
-        params.set("page", "1");
-        params.set("tab", "items");
-        if (status === "all") {
-            params.delete("availability");
-        } else {
-            params.set("availability", status);
-        }
-        router.push(`${pathname}?${params.toString()}`);
+        applyFilters(searchQuery, selectedCategory, status);
+    };
+
+    const handleCategoryFilter = (catName: string) => {
+        setSelectedCategory(catName);
+        applyFilters(searchQuery, catName, availabilityFilter);
     };
 
     const handleToggleAvailability = async (item: any) => {
@@ -660,8 +774,9 @@ export default function MenuClient({ initialMenuItems, initialCategories = [], i
             ) : (
                 <div className="animate-in fade-in slide-in-from-top-4 duration-300">
                     <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
-                        <div className="p-6 border-b border-gray-50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                            <div className="flex items-center gap-4">
+                        {/* Card Header & Summary */}
+                        <div className="p-5 sm:p-6 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div className="flex flex-wrap items-center gap-3">
                                 <h2 className="text-lg font-black text-gray-800 flex items-center gap-2">
                                     {activeTab === "items" ? (
                                         <><LayoutGrid className="text-orange-500" size={20} /> Item Catalog</>
@@ -670,50 +785,160 @@ export default function MenuClient({ initialMenuItems, initialCategories = [], i
                                     )}
                                 </h2>
                                 <span className="bg-orange-50 text-orange-600 text-[10px] font-black px-3 py-1.5 rounded-full uppercase tracking-wider">
-                                    {activeTab === "items" ? `${menuItems.length} Products` : `${categories.length} Categories`}
+                                    {activeTab === "items" 
+                                        ? `${totalItemsCount ?? menuItems.length} Products` 
+                                        : `${categories.length} Categories`}
                                 </span>
+                                {activeTab === "items" && hasActiveFilters && (
+                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                                        Filtered: {menuItems.length} shown
+                                    </span>
+                                )}
                             </div>
 
-                            {activeTab === "items" && (
-                                <div className="flex items-center gap-1.5 bg-gray-100/70 p-1 rounded-xl">
+                            {/* Bulk Actions for Selected Items */}
+                            {activeTab === "items" && selectedIds.length > 0 && (
+                                <div className="flex items-center gap-2 animate-in fade-in zoom-in-95 duration-150">
+                                    <span className="text-xs font-bold text-gray-500 mr-1">
+                                        {selectedIds.length} selected
+                                    </span>
                                     <button
                                         type="button"
-                                        onClick={() => handleAvailabilityFilter("all")}
-                                        className={`px-3 py-1.5 text-xs font-black rounded-lg transition-all ${
-                                            availabilityFilter === "all"
-                                                ? "bg-white text-gray-900 shadow-sm"
-                                                : "text-gray-500 hover:text-gray-900"
-                                        }`}
+                                        onClick={() => handleBulkToggleAvailability(true)}
+                                        className="px-3 py-1.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs font-bold rounded-xl border border-emerald-200 transition-colors"
                                     >
-                                        All
+                                        Enable
                                     </button>
                                     <button
                                         type="button"
-                                        onClick={() => handleAvailabilityFilter("available")}
-                                        className={`px-3 py-1.5 text-xs font-black rounded-lg transition-all flex items-center gap-1.5 ${
-                                            availabilityFilter === "available"
-                                                ? "bg-white text-emerald-700 shadow-sm"
-                                                : "text-gray-500 hover:text-emerald-700"
-                                        }`}
+                                        onClick={() => handleBulkToggleAvailability(false)}
+                                        className="px-3 py-1.5 bg-amber-50 text-amber-700 hover:bg-amber-100 text-xs font-bold rounded-xl border border-amber-200 transition-colors"
                                     >
-                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                        Available
+                                        Disable
                                     </button>
                                     <button
                                         type="button"
-                                        onClick={() => handleAvailabilityFilter("unavailable")}
-                                        className={`px-3 py-1.5 text-xs font-black rounded-lg transition-all flex items-center gap-1.5 ${
-                                            availabilityFilter === "unavailable"
-                                                ? "bg-white text-amber-700 shadow-sm"
-                                                : "text-gray-500 hover:text-amber-700"
-                                        }`}
+                                        onClick={() => setIsBulkDeleteModalOpen(true)}
+                                        className="px-3 py-1.5 bg-red-50 text-red-600 hover:bg-red-100 text-xs font-bold rounded-xl border border-red-200 transition-colors"
                                     >
-                                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                                        Unavailable
+                                        Delete
                                     </button>
                                 </div>
                             )}
                         </div>
+
+                        {/* Interactive Filter Toolbar for Menu Items */}
+                        {activeTab === "items" && (
+                            <div className="p-4 sm:p-5 bg-gradient-to-r from-gray-50/70 via-orange-50/20 to-gray-50/70 border-b border-gray-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                                <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1 max-w-3xl">
+                                    {/* 1. Filter by Product Name */}
+                                    <div className="relative flex-1 min-w-[200px] sm:min-w-[260px]">
+                                        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={16} />
+                                        <input
+                                            type="text"
+                                            value={searchQuery}
+                                            onChange={(e) => setSearchQuery(e.target.value)}
+                                            onKeyDown={(e) => {
+                                                if (e.key === "Enter") {
+                                                    applyFilters(searchQuery, selectedCategory, availabilityFilter);
+                                                }
+                                            }}
+                                            placeholder="Search by product name..."
+                                            className="w-full pl-10 pr-9 py-2.5 bg-white border border-gray-200 rounded-xl text-xs sm:text-sm font-medium text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all shadow-sm"
+                                        />
+                                        {searchQuery && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setSearchQuery("");
+                                                    applyFilters("", selectedCategory, availabilityFilter);
+                                                }}
+                                                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-0.5 rounded-full hover:bg-gray-100 transition-colors"
+                                                title="Clear search"
+                                            >
+                                                <X size={14} />
+                                            </button>
+                                        )}
+                                    </div>
+
+                                    {/* 2. Filter by Category */}
+                                    <div className="relative min-w-[170px] sm:min-w-[200px]">
+                                        <Tag className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={15} />
+                                        <select
+                                            value={selectedCategory}
+                                            onChange={(e) => handleCategoryFilter(e.target.value)}
+                                            className="w-full pl-10 pr-8 py-2.5 bg-white border border-gray-200 rounded-xl text-xs sm:text-sm font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all appearance-none cursor-pointer shadow-sm"
+                                        >
+                                            <option value="all">All Categories</option>
+                                            <option value="uncategorized">
+                                                Uncategorized {categoryCounts?.uncategorized ? `(${categoryCounts.uncategorized})` : ""}
+                                            </option>
+                                            {(allCategories.length > 0 ? allCategories : categories).map((c: any) => (
+                                                <option key={c._id || c.name} value={c.name}>
+                                                    {c.name} {categoryCounts?.[c.name] !== undefined ? `(${categoryCounts[c.name]})` : ""}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={15} />
+                                    </div>
+                                </div>
+
+                                {/* 3. Availability Filter + Reset Action */}
+                                <div className="flex items-center gap-2 self-start md:self-auto">
+                                    <div className="flex items-center gap-1 bg-white border border-gray-200/90 p-1 rounded-xl shadow-sm">
+                                        <button
+                                            type="button"
+                                            onClick={() => handleAvailabilityFilter("all")}
+                                            className={`px-3 py-1.5 text-xs font-black rounded-lg transition-all ${
+                                                availabilityFilter === "all"
+                                                    ? "bg-orange-50 text-orange-600 shadow-sm"
+                                                    : "text-gray-500 hover:text-gray-900"
+                                            }`}
+                                        >
+                                            All
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleAvailabilityFilter("available")}
+                                            className={`px-3 py-1.5 text-xs font-black rounded-lg transition-all flex items-center gap-1.5 ${
+                                                availabilityFilter === "available"
+                                                    ? "bg-emerald-50 text-emerald-700 shadow-sm"
+                                                    : "text-gray-500 hover:text-emerald-700"
+                                            }`}
+                                        >
+                                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                            Available
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleAvailabilityFilter("unavailable")}
+                                            className={`px-3 py-1.5 text-xs font-black rounded-lg transition-all flex items-center gap-1.5 ${
+                                                availabilityFilter === "unavailable"
+                                                    ? "bg-amber-50 text-amber-700 shadow-sm"
+                                                    : "text-gray-500 hover:text-amber-700"
+                                            }`}
+                                        >
+                                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                                            Unavailable
+                                        </button>
+                                    </div>
+
+                                    {/* Reset Filters Button */}
+                                    {hasActiveFilters && (
+                                        <button
+                                            type="button"
+                                            onClick={handleClearFilters}
+                                            className="inline-flex items-center gap-1 px-3 py-2 bg-white hover:bg-orange-50 border border-gray-200 hover:border-orange-200 text-gray-600 hover:text-orange-600 text-xs font-bold rounded-xl transition-all shadow-sm"
+                                            title="Clear all active filters"
+                                        >
+                                            <RotateCcw size={13} />
+                                            <span className="hidden sm:inline">Reset</span>
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+                        )}
                         <div className="overflow-x-auto">
                             {activeTab === "items" ? (
                                 <table className="w-full text-left">
@@ -838,11 +1063,35 @@ export default function MenuClient({ initialMenuItems, initialCategories = [], i
                                         {menuItems.length === 0 && (
                                             <tr>
                                                 <td colSpan={6} className="px-6 py-20 text-center">
-                                                    <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-4">
-                                                        <LayoutGrid className="text-gray-200" size={40} />
-                                                    </div>
-                                                    <p className="text-sm text-gray-500 font-bold">Your menu catalog is empty</p>
-                                                    <p className="text-xs text-gray-400 mt-1">Add items to start building invoices.</p>
+                                                    {hasActiveFilters ? (
+                                                        <div className="max-w-md mx-auto space-y-3">
+                                                            <div className="w-16 h-16 bg-orange-50 text-orange-500 rounded-2xl flex items-center justify-center mx-auto shadow-inner">
+                                                                <Search size={28} />
+                                                            </div>
+                                                            <h3 className="text-base font-extrabold text-gray-900">No matching menu items</h3>
+                                                            <p className="text-xs text-gray-500 leading-relaxed">
+                                                                We couldn&apos;t find any items matching{" "}
+                                                                {searchQuery ? <strong className="text-gray-800">&ldquo;{searchQuery}&rdquo;</strong> : "your filter criteria"}
+                                                                {selectedCategory !== "all" ? <> in category <strong className="text-gray-800">&ldquo;{selectedCategory}&rdquo;</strong></> : ""}.
+                                                            </p>
+                                                            <button
+                                                                type="button"
+                                                                onClick={handleClearFilters}
+                                                                className="inline-flex items-center gap-1.5 px-4 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm active:scale-95"
+                                                            >
+                                                                <RotateCcw size={13} />
+                                                                <span>Reset All Filters</span>
+                                                            </button>
+                                                        </div>
+                                                    ) : (
+                                                        <>
+                                                            <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-4">
+                                                                <LayoutGrid className="text-gray-200" size={40} />
+                                                            </div>
+                                                            <p className="text-sm text-gray-500 font-bold">Your menu catalog is empty</p>
+                                                            <p className="text-xs text-gray-400 mt-1">Add items to start building invoices.</p>
+                                                        </>
+                                                    )}
                                                 </td>
                                             </tr>
                                         )}
@@ -859,7 +1108,9 @@ export default function MenuClient({ initialMenuItems, initialCategories = [], i
                                     </thead>
                                     <tbody className="divide-y divide-gray-50">
                                         {categories.map((cat) => {
-                                            const itemCount = menuItems.filter(item => item.category === cat.name).length;
+                                            const itemCount = (categoryCounts && categoryCounts[cat.name] !== undefined)
+                                                ? categoryCounts[cat.name]
+                                                : menuItems.filter(item => item.category === cat.name).length;
                                             return (
                                                 <tr key={cat._id.toString()} className="hover:bg-orange-50/20 transition-colors group">
                                                     <td className="px-6 py-5 pl-12">
