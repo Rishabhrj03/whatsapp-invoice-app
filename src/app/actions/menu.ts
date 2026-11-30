@@ -5,6 +5,8 @@ import { auth } from "@/auth";
 import { getEffectiveUserId, getCurrentUser } from "@/lib/auth-utils";
 import { menuService } from "@/lib/services/MenuService";
 import { activityLogService } from "@/lib/services/ActivityLogService";
+import dbConnect from "@/lib/mongoose";
+import MenuEntry from "@/models/MenuEntry";
 
 export type MenuEntryResponse =
     | { success: true; menuItem: any; error?: undefined }
@@ -297,3 +299,36 @@ export async function bulkUpdateMenuItemAvailability(ids: string[], isAvailable:
         return { success: false, error: error.message || "Failed to bulk update availability" };
     }
 }
+
+/**
+ * Fetches all products associated with a specific category for the current user/tenant
+ */
+export async function getItemsByCategory(categoryName: string): Promise<{ success: boolean; items?: any[]; error?: string }> {
+    try {
+        const effectiveUserId = await getEffectiveUserId();
+        if (!effectiveUserId) {
+            return { success: false, error: "Unauthorized" };
+        }
+
+        await dbConnect();
+        const trimmedCategory = (categoryName || "").trim();
+        const query: any = { userId: effectiveUserId };
+
+        if (!trimmedCategory || trimmedCategory.toLowerCase() === "uncategorized") {
+            query.$or = [
+                { category: { $exists: false } },
+                { category: null },
+                { category: "" },
+            ];
+        } else {
+            query.category = trimmedCategory;
+        }
+
+        const items = await MenuEntry.find(query).lean().sort({ name: 1 });
+        return { success: true, items: JSON.parse(JSON.stringify(items)) };
+    } catch (error: any) {
+        console.error("Failed to fetch items by category:", error);
+        return { success: false, error: error.message || "Failed to fetch category items" };
+    }
+}
+

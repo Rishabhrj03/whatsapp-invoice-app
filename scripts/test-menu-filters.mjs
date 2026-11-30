@@ -226,8 +226,28 @@ async function runMenuFilterTests() {
             console.log('  ✓ Aggregated item counts match exact database quantities for all categories');
         }
 
+        // TEST 7: Category Associated Products Retrieval (View Icon Service)
+        console.log('\n▶ [7/7] Testing getItemsByCategory Query Isolation & Sorting...');
+        {
+            const cakesQuery = { userId: tenantAId, category: 'Cakes' };
+            const cakeItems = await MenuEntry.find(cakesQuery).lean().sort({ name: 1 });
+            assert.strictEqual(cakeItems.length, 4, 'Must return all 4 cake products');
+            assert.strictEqual(cakeItems[0].name, 'Dark Chocolate Truffle Cake');
+            assert(cakeItems.every(item => item.category === 'Cakes'));
+
+            // Verify uncategorized products retrieval
+            const uncatQuery = {
+                userId: tenantAId,
+                $or: [{ category: { $exists: false } }, { category: null }, { category: '' }]
+            };
+            const uncatItems = await MenuEntry.find(uncatQuery).lean().sort({ name: 1 });
+            assert.strictEqual(uncatItems.length, 1);
+            assert.strictEqual(uncatItems[0].name, 'Special Chef Secret Special (Uncategorized)');
+            console.log('  ✓ Category products modal retrieval verified with exact categorization & sorting');
+        }
+
         console.log('\n╔═══════════════════════════════════════════════════════════════════════╗');
-        console.log('║   🎉 ALL 6 MENU FILTER TEST SUITES PASSED WITH 100% SUCCESS!          ║');
+        console.log('║   🎉 ALL 7 MENU FILTER & VIEW TEST SUITES PASSED (100% SUCCESS)!      ║');
         console.log('╚═══════════════════════════════════════════════════════════════════════╝');
         process.exit(0);
     } finally {

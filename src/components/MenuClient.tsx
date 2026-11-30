@@ -29,6 +29,7 @@ import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import ConfirmModal from "./ConfirmModal";
 import CSVMappingModal from "./CSVMappingModal";
 import CreateCategoryModal from "./CreateCategoryModal";
+import CategoryProductsModal from "./CategoryProductsModal";
 import Pagination from "./Pagination";
 
 interface MenuClientProps {
@@ -79,11 +80,29 @@ export default function MenuClient({
     const [prefillItem, setPrefillItem] = useState<any>(null);
     const [editingCategory, setEditingCategory] = useState<any>(null);
     const [deleteCategoryModal, setDeleteCategoryModal] = useState<{ isOpen: boolean; id: string }>({ isOpen: false, id: "" });
+    const [viewingCategory, setViewingCategory] = useState<any>(null);
     const router = useRouter();
     const pathname = usePathname();
     const searchParams = useSearchParams();
     const formRef = useRef<HTMLFormElement>(null);
     const isFirstSearchRender = useRef(true);
+
+    const handleViewCategoryInCatalog = (categoryName: string) => {
+        setSelectedCategory(categoryName);
+        applyFilters(undefined, categoryName, undefined);
+    };
+
+    const handleAddItemWithCategory = (categoryName: string) => {
+        setView("add");
+        setPrefillItem(null);
+        setEditingItem(null);
+        setTimeout(() => {
+            if (formRef.current) {
+                const catSelect = formRef.current.elements.namedItem("category") as HTMLSelectElement;
+                if (catSelect) catSelect.value = categoryName;
+            }
+        }, 50);
+    };
 
     // Synchronize client state when page or tab props change from server router navigation
     useEffect(() => {
@@ -1130,13 +1149,27 @@ export default function MenuClient({
                                                         </div>
                                                     </td>
                                                     <td className="px-6 py-5 text-center">
-                                                        <span className="px-3 py-1 text-[10px] font-black uppercase tracking-wider rounded-lg bg-orange-50 text-orange-600">
-                                                            {itemCount} Items
-                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleViewCategoryInCatalog(cat.name)}
+                                                            className="px-3 py-1 text-[10px] font-black uppercase tracking-wider rounded-lg bg-orange-50 text-orange-600 hover:bg-orange-100 hover:text-orange-700 transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                                                            title={`Filter full catalog by "${cat.name}"`}
+                                                        >
+                                                            <span>{itemCount} Items</span>
+                                                        </button>
                                                     </td>
                                                     <td className="px-6 py-5 text-right px-10">
-                                                        <div className="flex items-center justify-end gap-2">
+                                                        <div className="flex items-center justify-end gap-1.5">
                                                             <button
+                                                                type="button"
+                                                                onClick={() => setViewingCategory(cat)}
+                                                                className="p-2.5 text-blue-500 hover:text-blue-700 hover:bg-blue-50 rounded-xl transition-all"
+                                                                title={`View all products in ${cat.name}`}
+                                                            >
+                                                                <Eye size={18} />
+                                                            </button>
+                                                            <button
+                                                                type="button"
                                                                 onClick={() => { setEditingCategory(cat); setIsCategoryModalOpen(true); }}
                                                                 className="p-2.5 text-orange-400 hover:text-orange-600 hover:bg-orange-50 rounded-xl transition-all"
                                                                 title="Edit Category"
@@ -1144,6 +1177,7 @@ export default function MenuClient({
                                                                 <Pencil size={18} />
                                                             </button>
                                                             <button
+                                                                type="button"
                                                                 onClick={() => setDeleteCategoryModal({ isOpen: true, id: cat._id.toString() })}
                                                                 className="p-2.5 text-red-100 group-hover:text-red-600 hover:bg-red-50 rounded-xl transition-all"
                                                                 title="Delete Category"
@@ -1302,6 +1336,18 @@ export default function MenuClient({
                     </div>
                 </div>
             )}
+
+            <CategoryProductsModal
+                isOpen={Boolean(viewingCategory)}
+                onClose={() => setViewingCategory(null)}
+                category={viewingCategory}
+                onViewInCatalog={handleViewCategoryInCatalog}
+                onEditItem={(item) => {
+                    setEditingItem(item);
+                    setView("edit");
+                }}
+                onAddItemToCategory={handleAddItemWithCategory}
+            />
         </div>
     );
 }
