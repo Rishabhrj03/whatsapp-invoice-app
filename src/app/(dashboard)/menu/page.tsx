@@ -1,4 +1,5 @@
 import dbConnect from "@/lib/mongoose";
+import mongoose from "mongoose";
 import MenuEntry from "@/models/MenuEntry";
 import Category from "@/models/Category";
 import MenuClient from "@/components/MenuClient";
@@ -25,6 +26,9 @@ export default async function MenuPage({
         redirect("/login");
     }
 
+    // Explicitly cast to ObjectId for aggregation pipeline and strict multi-tenancy
+    const userObjectId = new mongoose.Types.ObjectId(effectiveUserId);
+
     const resolvedSearchParams = await searchParams;
     const tab = (resolvedSearchParams.tab as "items" | "categories") || "items";
     const availability = resolvedSearchParams.availability || "all";
@@ -35,7 +39,7 @@ export default async function MenuPage({
     const skip = (page - 1) * limit;
 
     // Build itemsQuery with strict multi-tenant isolation
-    const itemsQuery: any = { userId: effectiveUserId };
+    const itemsQuery: any = { userId: userObjectId };
 
     // 1. Availability filter
     if (availability === "available") {
@@ -63,7 +67,7 @@ export default async function MenuPage({
         }
     }
 
-    const catQuery = { userId: effectiveUserId };
+    const catQuery = { userId: userObjectId };
 
     const itemsSkip = tab === "items" ? skip : 0;
     const catSkip = tab === "categories" ? skip : 0;
@@ -83,7 +87,7 @@ export default async function MenuPage({
         Category.countDocuments(catQuery),
         Category.find(catQuery).select("name color").lean().sort({ name: 1 }),
         MenuEntry.aggregate([
-            { $match: { userId: effectiveUserId } },
+            { $match: { userId: userObjectId } },
             { $group: { _id: "$category", count: { $sum: 1 } } }
         ])
     ]);
@@ -91,8 +95,9 @@ export default async function MenuPage({
     // Build category item counts map (accurate across entire database)
     const categoryCounts: Record<string, number> = {};
     categoryCountsAgg.forEach((entry: { _id: string | null; count: number }) => {
-        const key = entry._id ? entry._id : "uncategorized";
-        categoryCounts[key] = entry.count;
+        const rawKey = entry._id ? entry._id.trim() : "uncategorized";
+        const key = rawKey === "" ? "uncategorized" : rawKey;
+        categoryCounts[key] = (categoryCounts[key] || 0) + entry.count;
     });
 
     return (

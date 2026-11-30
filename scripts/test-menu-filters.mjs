@@ -204,18 +204,30 @@ async function runMenuFilterTests() {
             console.log('  ✓ Cross-tenant data leakage strictly prohibited (Anti-IDOR verified)');
         }
 
-        // TEST 6: Category Aggregation & Database Item Counts
-        console.log('\n▶ [6/6] Testing Category Item Counts Aggregation...');
+        // TEST 6: Category Aggregation & Database Item Counts (ObjectId Casting & Accuracy)
+        console.log('\n▶ [6/6] Testing Category Item Counts Aggregation (Mongoose String vs ObjectId Casting)...');
         {
+            const tenantAStringId = tenantAId.toString();
+
+            // Direct aggregation with string fails in MongoDB (demonstrating the architectural gotcha)
+            const rawStringAgg = await MenuEntry.aggregate([
+                { $match: { userId: tenantAStringId } },
+                { $group: { _id: '$category', count: { $sum: 1 } } }
+            ]);
+            assert.strictEqual(rawStringAgg.length, 0, 'Uncast string userId in aggregation returns 0 matches');
+
+            // Proper architectural pattern: Cast string to ObjectId for aggregation
+            const userObjectId = new mongoose.Types.ObjectId(tenantAStringId);
             const agg = await MenuEntry.aggregate([
-                { $match: { userId: tenantAId } },
+                { $match: { userId: userObjectId } },
                 { $group: { _id: '$category', count: { $sum: 1 } } }
             ]);
 
             const map = {};
             agg.forEach(e => {
-                const key = e._id ? e._id : 'uncategorized';
-                map[key] = e.count;
+                const rawKey = e._id ? e._id.trim() : 'uncategorized';
+                const key = rawKey === '' ? 'uncategorized' : rawKey;
+                map[key] = (map[key] || 0) + e.count;
             });
 
             assert.strictEqual(map['Cakes'], 4, 'Cakes count should be 4');
@@ -223,6 +235,7 @@ async function runMenuFilterTests() {
             assert.strictEqual(map['Breads'], 2, 'Breads count should be 2');
             assert.strictEqual(map['Beverages'], 1, 'Beverages count should be 1');
             assert.strictEqual(map['uncategorized'], 1, 'Uncategorized count should be 1');
+            console.log('  ✓ String userId correctly converted to ObjectId in aggregation');
             console.log('  ✓ Aggregated item counts match exact database quantities for all categories');
         }
 

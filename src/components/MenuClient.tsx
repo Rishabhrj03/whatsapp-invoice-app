@@ -104,6 +104,19 @@ export default function MenuClient({
         }, 50);
     };
 
+    // Resilient category item count lookup from entire database aggregation
+    const getCategoryItemCount = (categoryName: string): number => {
+        if (!categoryCounts) return 0;
+        if (categoryCounts[categoryName] !== undefined) return categoryCounts[categoryName];
+        const trimmed = (categoryName || "").trim();
+        if (categoryCounts[trimmed] !== undefined) return categoryCounts[trimmed];
+        const lower = trimmed.toLowerCase();
+        for (const [key, val] of Object.entries(categoryCounts)) {
+            if (key.trim().toLowerCase() === lower) return val;
+        }
+        return 0;
+    };
+
     // Synchronize client state when page or tab props change from server router navigation
     useEffect(() => {
         setMenuItems(initialMenuItems);
@@ -891,13 +904,16 @@ export default function MenuClient({
                                         >
                                             <option value="all">All Categories</option>
                                             <option value="uncategorized">
-                                                Uncategorized {categoryCounts?.uncategorized ? `(${categoryCounts.uncategorized})` : ""}
+                                                Uncategorized {getCategoryItemCount("uncategorized") > 0 ? `(${getCategoryItemCount("uncategorized")})` : ""}
                                             </option>
-                                            {(allCategories.length > 0 ? allCategories : categories).map((c: any) => (
-                                                <option key={c._id || c.name} value={c.name}>
-                                                    {c.name} {categoryCounts?.[c.name] !== undefined ? `(${categoryCounts[c.name]})` : ""}
-                                                </option>
-                                            ))}
+                                            {(allCategories.length > 0 ? allCategories : categories).map((c: any) => {
+                                                const count = getCategoryItemCount(c.name);
+                                                return (
+                                                    <option key={c._id || c.name} value={c.name}>
+                                                        {c.name} ({count})
+                                                    </option>
+                                                );
+                                            })}
                                         </select>
                                         <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={15} />
                                     </div>
@@ -1127,9 +1143,7 @@ export default function MenuClient({
                                     </thead>
                                     <tbody className="divide-y divide-gray-50">
                                         {categories.map((cat) => {
-                                            const itemCount = (categoryCounts && categoryCounts[cat.name] !== undefined)
-                                                ? categoryCounts[cat.name]
-                                                : menuItems.filter(item => item.category === cat.name).length;
+                                            const itemCount = getCategoryItemCount(cat.name);
                                             return (
                                                 <tr key={cat._id.toString()} className="hover:bg-orange-50/20 transition-colors group">
                                                     <td className="px-6 py-5 pl-12">
@@ -1155,7 +1169,7 @@ export default function MenuClient({
                                                             className="px-3 py-1 text-[10px] font-black uppercase tracking-wider rounded-lg bg-orange-50 text-orange-600 hover:bg-orange-100 hover:text-orange-700 transition-colors cursor-pointer inline-flex items-center gap-1.5"
                                                             title={`Filter full catalog by "${cat.name}"`}
                                                         >
-                                                            <span>{itemCount} Items</span>
+                                                            <span>{itemCount} {itemCount === 1 ? 'Item' : 'Items'}</span>
                                                         </button>
                                                     </td>
                                                     <td className="px-6 py-5 text-right px-10">
