@@ -24,7 +24,8 @@ import {
     GitBranch,
     Info,
     History,
-    PauseCircle
+    PauseCircle,
+    BarChart3
 } from "lucide-react";
 import AppVersion from "@/components/AppVersion";
 
@@ -59,6 +60,7 @@ export default function DashboardLayoutClient({
         { href: "/invoice/create", icon: FileText, label: "Generate Bill", badge: "POS" },
         { href: "/on-hold", icon: PauseCircle, label: "On Hold", badge: heldCount > 0 ? String(heldCount) : undefined },
         { href: "/transactions", icon: MessageSquareShare, label: "Transactions" },
+        { href: "/report", icon: BarChart3, label: "Report", badge: "Analytics" },
         { href: "/customers", icon: Users, label: "Customers" },
         { href: "/menu", icon: MenuIcon, label: "Menu Catalog" },
         { href: "/coupons", icon: Tag, label: "Discount Coupons" },

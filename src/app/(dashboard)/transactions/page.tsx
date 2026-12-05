@@ -4,7 +4,7 @@ import TransactionsClient from "@/components/TransactionsClient";
 import { auth } from "@/auth";
 import { getEffectiveUserId } from "@/lib/auth-utils";
 import { redirect } from "next/navigation";
-import { buildTransactionFilterQuery } from "@/lib/transaction-query";
+import { buildTransactionFilterQuery, getTransactionSummary } from "@/lib/transaction-query";
 
 export const dynamic = "force-dynamic";
 
@@ -50,16 +50,17 @@ export default async function TransactionsPage({
 
     const skip = (page - 1) * limit;
 
-    const [invoices, total] = await Promise.all([
+    const [invoices, summary] = await Promise.all([
         Invoice.find(query)
             .populate("customer")
             .sort({ createdAt: -1 })
             .skip(skip)
             .limit(limit)
             .lean(),
-        Invoice.countDocuments(query)
+        getTransactionSummary(query, effectiveUserId),
     ]);
 
+    const total = summary.totalCount;
     const serializedInvoices = JSON.parse(JSON.stringify(invoices));
 
     return (
@@ -77,6 +78,7 @@ export default async function TransactionsPage({
                 currentPage={page}
                 totalPages={Math.ceil(total / limit) || 1}
                 totalCount={total}
+                summary={summary}
                 initialSearch={search}
                 initialStartDate={startDateParam}
                 initialEndDate={endDateParam}

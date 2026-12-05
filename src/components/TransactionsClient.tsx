@@ -35,12 +35,14 @@ import EditInvoiceModal from "./EditInvoiceModal";
 import Pagination from "./Pagination";
 import { normalizeWhatsAppPhone } from "@/lib/phone-utils";
 import { cancelInvoice } from "@/app/actions/invoice";
+import type { TransactionSummary } from "@/lib/transaction-query";
 
 interface TransactionsClientProps {
     initialInvoices: any[];
     currentPage: number;
     totalPages: number;
     totalCount?: number;
+    summary?: TransactionSummary;
     initialSearch: string;
     initialStartDate?: string;
     initialEndDate?: string;
@@ -54,6 +56,7 @@ export default function TransactionsClient({
     currentPage,
     totalPages,
     totalCount = 0,
+    summary,
     initialSearch,
     initialStartDate = "",
     initialEndDate = "",
@@ -301,6 +304,7 @@ export default function TransactionsClient({
                         : inv
                 ));
                 setCancellingInvoice(null);
+                router.refresh();
             } else {
                 alert(res.error || "Failed to cancel transaction.");
             }
@@ -701,6 +705,97 @@ export default function TransactionsClient({
                     </div>
                 )}
             </div>
+
+            {/* Filtered Summary KPI Strip: Total Transaction Count & Total Sum */}
+            {(() => {
+                const effectiveCount = summary?.totalCount ?? totalCount;
+                const effectiveSum = summary?.totalSum ?? 0;
+                const effectiveNetSum = summary?.netSum ?? effectiveSum;
+                const avgBill = effectiveCount > 0 ? effectiveSum / effectiveCount : 0;
+                const hasCancelledInAll = statusFilter === 'all' && (summary?.cancelledCount ?? 0) > 0;
+                const hasUnpaidInAll = statusFilter === 'all' && (summary?.unpaidCount ?? 0) > 0;
+
+                return (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                        {/* Total Transaction Count */}
+                        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-sm flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-3.5 min-w-0">
+                                <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center flex-shrink-0 border border-blue-100">
+                                    <FileText size={20} />
+                                </div>
+                                <div className="min-w-0">
+                                    <p className="text-[11px] font-black text-slate-400 uppercase tracking-wider truncate">
+                                        {isFiltered ? 'Filtered Transactions' : 'Total Transactions'}
+                                    </p>
+                                    <p className="text-2xl font-black text-slate-900 tracking-tight">
+                                        {effectiveCount.toLocaleString('en-IN')}
+                                        <span className="text-xs font-bold text-slate-400 ml-1.5">
+                                            {effectiveCount === 1 ? 'bill' : 'bills'}
+                                        </span>
+                                    </p>
+                                </div>
+                            </div>
+                            <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-[10px] font-bold uppercase tracking-wider flex-shrink-0">
+                                {getPresetLabel(datePreset)}
+                            </span>
+                        </div>
+
+                        {/* Total Transaction Sum */}
+                        <div className="bg-white border border-emerald-200/70 rounded-2xl p-4 shadow-sm flex flex-col justify-center">
+                            <div className="flex items-center gap-3.5">
+                                <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0 border border-emerald-100">
+                                    <IndianRupee size={20} />
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                    <p className="text-[11px] font-black text-slate-400 uppercase tracking-wider truncate">
+                                        {isFiltered ? 'Filtered Total Sum' : 'Total Transaction Sum'}
+                                    </p>
+                                    <p className="text-2xl font-black text-emerald-700 tracking-tight truncate">
+                                        ₹{effectiveSum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </p>
+                                </div>
+                            </div>
+                            {(hasCancelledInAll || hasUnpaidInAll) && summary && (
+                                <div className="mt-2.5 pt-2 border-t border-slate-100 flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                                    <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
+                                        Paid: ₹{summary.paidSum.toLocaleString('en-IN')} ({summary.paidCount})
+                                    </span>
+                                    {hasUnpaidInAll && (
+                                        <span className="text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md">
+                                            Unpaid: ₹{summary.unpaidSum.toLocaleString('en-IN')} ({summary.unpaidCount})
+                                        </span>
+                                    )}
+                                    {hasCancelledInAll && (
+                                        <span className="text-rose-700 bg-rose-50 px-2 py-0.5 rounded-md">
+                                            Cancelled: ₹{summary.cancelledSum.toLocaleString('en-IN')} ({summary.cancelledCount})
+                                        </span>
+                                    )}
+                                    {hasCancelledInAll && (
+                                        <span className="text-slate-600 ml-auto">
+                                            Net: ₹{effectiveNetSum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                        </span>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Average Bill Value */}
+                        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-sm flex items-center gap-3.5">
+                            <div className="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center flex-shrink-0 border border-indigo-100">
+                                <ShoppingBag size={20} />
+                            </div>
+                            <div className="min-w-0">
+                                <p className="text-[11px] font-black text-slate-400 uppercase tracking-wider truncate">
+                                    Avg. Bill Value
+                                </p>
+                                <p className="text-2xl font-black text-slate-900 tracking-tight truncate">
+                                    ₹{avgBill.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                );
+            })()}
 
             {/* Invoices List: Responsive Card on Mobile / Full Table on Desktop & Tablet */}
             <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
@@ -1188,6 +1283,7 @@ export default function TransactionsClient({
                             inv._id === updated._id ? { ...inv, ...updated, customer: inv.customer } : inv
                         ));
                         setEditingInvoice(null);
+                        router.refresh();
                     }}
                 />
             )}

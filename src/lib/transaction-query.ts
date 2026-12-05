@@ -1,6 +1,19 @@
 import mongoose from "mongoose";
 import Customer from "@/models/Customer";
+import Invoice from "@/models/Invoice";
 import { escapeRegex } from "@/lib/security";
+
+export interface TransactionSummary {
+    totalCount: number;
+    totalSum: number;
+    netSum: number;
+    paidCount: number;
+    paidSum: number;
+    unpaidCount: number;
+    unpaidSum: number;
+    cancelledCount: number;
+    cancelledSum: number;
+}
 
 export interface TransactionFilterParams {
     effectiveUserId: string;
@@ -167,4 +180,100 @@ export async function buildTransactionFilterQuery(params: TransactionFilterParam
     }
 
     return query;
+}
+
+/**
+ * Computes exact count and sum totals (including Paid / Unpaid / Cancelled breakdown)
+ * for any query returned by `buildTransactionFilterQuery`.
+ * Casts string userId to ObjectId because MongoDB aggregate `$match` does not auto-cast.
+ */
+export async function getTransactionSummary(
+    query: Record<string, any>,
+    effectiveUserId: string
+): Promise<TransactionSummary> {
+    const empty: TransactionSummary = {
+        totalCount: 0,
+        totalSum: 0,
+        netSum: 0,
+        paidCount: 0,
+        paidSum: 0,
+        unpaidCount: 0,
+        unpaidSum: 0,
+        cancelledCount: 0,
+        cancelledSum: 0,
+    };
+
+    if (!effectiveUserId || !mongoose.Types.ObjectId.isValid(effectiveUserId)) {
+        return empty;
+    }
+
+    const aggMatch = {
+        ...query,
+        userId: new mongoose.Types.ObjectId(effectiveUserId),
+    };
+
+    const result = await Invoice.aggregate([
+        { $match: aggMatch },
+        {
+            $group: {
+                _id: null,
+                totalCount: { $sum: 1 },
+                totalSum: { $sum: { $ifNull: ["$totalAmount", 0] } },
+                paidSum: {
+                    $sum: {
+                        $cond: [
+                            { $or: [{ $in: ["$status", ["Paid", "Sent", null]] }, { $not: ["$status"] }] },
+                            { $ifNull: ["$totalAmount", 0] },
+                            0,
+                        ],
+                    },
+                },
+                unpaidSum: {
+                    $sum: {
+                        $cond: [{ $eq: ["$status", "Unpaid"] }, { $ifNull: ["$totalAmount", 0] }, 0],
+                    },
+                },
+                cancelledSum: {
+                    $sum: {
+                        $cond: [{ $eq: ["$status", "Cancelled"] }, { $ifNull: ["$totalAmount", 0] }, 0],
+                    },
+                },
+                paidCount: {
+                    $sum: {
+                        $cond: [
+                            { $or: [{ $in: ["$status", ["Paid", "Sent", null]] }, { $not: ["$status"] }] },
+                            1,
+                            0,
+                        ],
+                    },
+                },
+                unpaidCount: {
+                    $sum: { $cond: [{ $eq: ["$status", "Unpaid"] }, 1, 0] },
+                },
+                cancelledCount: {
+                    $sum: { $cond: [{ $eq: ["$status", "Cancelled"] }, 1, 0] },
+                },
+            },
+        },
+    ]);
+
+    if (!result || result.length === 0) {
+        return empty;
+    }
+
+    const row = result[0];
+    const totalSum = Number((row.totalSum || 0).toFixed(2));
+    const cancelledSum = Number((row.cancelledSum || 0).toFixed(2));
+
+    return {
+        totalCount: row.totalCount || 0,
+        totalSum,
+        netSum: Number((totalSum - cancelledSum).toFixed(2)),
+        paidCount: row.paidCount || 0,
+        paidSum: Number((row.paidSum || 0).toFixed(2)),
+        unpaidCount: row.unpaidCount || 0,
+        unpaidSum: Number((row.unpaidSum || 0).toFixed(2)),
+        cancelledCount: row.cancelledCount || 0,
+        cancelledSum,
+    };
 }
