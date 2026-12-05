@@ -24,6 +24,7 @@ import {
     Tag,
 } from "lucide-react";
 import type { ReportAnalyticsResult, ReportSortBy } from "@/lib/services/ReportService";
+import ReportChartBuilder from "./ReportChartBuilder";
 
 interface ReportClientProps {
     report: ReportAnalyticsResult;
@@ -415,7 +416,10 @@ export default function ReportClient({ report }: ReportClientProps) {
                 </div>
             </div>
 
-            {/* 3. Daily Sales Trend + Payment Mode Breakdown */}
+            {/* 3. Interactive Graphical Report (User-selectable Graph Type, Data & Metric) */}
+            <ReportChartBuilder report={report} />
+
+            {/* 4. Daily Sales Trend + Payment Mode Breakdown */}
             <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
                 {/* Daily Trend Chart */}
                 <div className="xl:col-span-2 bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm">
